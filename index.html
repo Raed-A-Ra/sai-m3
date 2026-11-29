@@ -216,6 +216,10 @@ const T = {
     blocked: "The microphone is blocked. Allow it in your browser, or type the title.",
     unsupported: "Voice search does not work in this browser. Type the title instead.",
     netfail: "Voice search needs an internet connection. Type the title instead.",
+    dlAsk: "Voice in this browser needs a one-time download of about 40 MB. Download now, or type instead?", dlNow: "Download now",
+    loading: p => `Downloading the voice model… ${p}%`, working: "Working out what you said…",
+    fbfail: "Voice did not work in this browser. Type the title instead.",
+    engSR: "Voice: browser speech", engFB: "Voice: on-device model",
     again: "Try again", typeit: "Type instead",
     didYouSay: q => `Did you say “${q}”?`, yes: "Yes", noAgain: "No, try again",
     heard: q => `I heard “${q}”.`, heardFix: "Not what you said?",
@@ -263,6 +267,10 @@ const T = {
     blocked: "الميكروفون محظور. اسمح به في المتصفح، أو اكتب العنوان.",
     unsupported: "البحث الصوتي لا يعمل في هذا المتصفح. اكتب العنوان.",
     netfail: "البحث الصوتي يحتاج إلى اتصال بالإنترنت. اكتب العنوان.",
+    dlAsk: "البحث الصوتي في هذا المتصفح يحتاج إلى تنزيل لمرة واحدة بحجم ٤٠ ميغابايت تقريبًا. هل تنزّله الآن أم تكتب العنوان؟", dlNow: "نزّله الآن",
+    loading: p => `جارٍ تنزيل نموذج الصوت… ${AR(p)}٪`, working: "أحاول فهم ما قلته…",
+    fbfail: "لم يعمل الصوت في هذا المتصفح. اكتب العنوان.",
+    engSR: "الصوت: من المتصفح", engFB: "الصوت: نموذج على الجهاز",
     again: "حاول مرة أخرى", typeit: "اكتب العنوان",
     didYouSay: q => `هل قلت «${q}»؟`, yes: "نعم", noAgain: "لا، سأحاول مرة أخرى",
     heard: q => `سمعتُ «${q}».`, heardFix: "ليس ما قلته؟",
@@ -381,8 +389,56 @@ function lastChange(b) { return b.copies.map(c => c.scan || c.at || null).filter
 /* ---------- 8. Layer 1 (conversational): voice search ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
+/* Fallback when the browser has no speech recognition (Opera, Firefox): Whisper running in the page
+   through transformers.js. No key and no server of ours; the library and model download only when the user agrees. */
+const FB_LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3";
+const FB_MODEL = "onnx-community/whisper-tiny";
+let asr = null, mrec = null, fbCancel = false, fbTimer = null;
+const canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+async function loadASR() {
+  const files = {};
+  const m = await import(FB_LIB);
+  asr = await m.pipeline("automatic-speech-recognition", FB_MODEL, { dtype: "q8", device: "wasm",
+    progress_callback: p => {
+      if (p.status !== "progress" || !p.file || !p.total) return;
+      files[p.file] = [p.loaded || 0, p.total];
+      const v = Object.values(files), pct = Math.min(99, Math.round(100 * v.reduce((a, x) => a + x[0], 0) / v.reduce((a, x) => a + x[1], 0)));
+      if (S.vs === "loading" && pct !== S.dlp) { S.dlp = pct; const el = document.getElementById("dlp"); if (el) el.textContent = t().loading(pct); }
+    } });
+}
+async function fbRecord() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { S.vs = (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) ? "blocked" : "fbfail"; drawVoice(true); return; }
+  const chunks = []; fbCancel = false;
+  mrec = new MediaRecorder(stream);
+  mrec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  mrec.onstop = async () => {
+    clearTimeout(fbTimer); stream.getTracks().forEach(k => k.stop()); mrec = null;
+    if (fbCancel) return;
+    S.vs = "working"; drawVoice(true);
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+      const buf = await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());
+      let audio = buf.getChannelData(0);
+      if (buf.numberOfChannels > 1) { const b = buf.getChannelData(1); audio = audio.map((v, i) => (v + b[i]) / 2); }
+      ctx.close();
+      const out = await asr(audio, { language: S.lang === "ar" ? "arabic" : "english", task: "transcribe" });
+      const text = (out && out.text || "").replace(/\[[^\]]*\]|\([^)]*\)/g, "").trim();
+      if (!text) { S.vs = "nocatch"; drawVoice(true); return; }
+      heard([{ t: text, c: 0.4 }]);   // the small model is often wrong: ask "Did you say …?" unless it names a book we hold
+    } catch (e) { S.vs = "fbfail"; drawVoice(true); }
+  };
+  mrec.start(); S.vs = "listening"; drawVoice(true);
+  fbTimer = setTimeout(() => { if (mrec && mrec.state === "recording") mrec.stop(); }, 8000);
+}
+function fbStart() {
+  if (!canRecord()) { S.vs = "unsupported"; return; }
+  if (!asr) { S.vs = "dlask"; return; }
+  S.vs = "idle"; fbRecord();
+}
 function startVoice() {
-  if (!SR) { S.vs = "unsupported"; return; }
+  if (!SR) { fbStart(); return; }
   try {
     rec = new SR(); rec.lang = S.lang === "ar" ? "ar-SA" : "en-US"; rec.interimResults = false; rec.maxAlternatives = 3;
     let got = false;
@@ -403,8 +459,10 @@ function voiceHTML() {
   if (S.vs === "listening") return `<div class="listening" role="status"><span class="dot">${ic("mic")}</span><span>${x.listening}</span></div><button class="btn quiet" data-act="voice-stop">${ic("stop")}${x.stop}</button>`;
   if (S.vs === "confirm") return `<div class="vmsg" role="alert"><p>${esc(x.didYouSay(S.vq))}</p><div class="row"><button class="btn" data-act="voice-yes">${x.yes}</button><button class="btn quiet" data-act="voice">${x.noAgain}</button></div></div>`;
   if (S.vs === "nocatch") return `<div class="vmsg" role="alert"><p>${x.nocatch}</p>${two}</div>`;
-  if (S.vs === "blocked" || S.vs === "unsupported" || S.vs === "netfail") return `<div class="vmsg" role="alert"><p>${x[S.vs]}</p><button class="btn quiet" data-act="type">${x.typeit}</button></div>`;
-  return `<button class="mic" data-act="voice"><span class="dot">${ic("mic")}</span><span>${x.voiceBtn}<br><span class="muted" style="font-weight:400;font-size:15px">${x.voiceHint}</span></span></button>`;
+  if (S.vs === "dlask") return `<div class="vmsg" role="alert"><p>${x.dlAsk}</p><div class="row"><button class="btn" data-act="voice-dl">${x.dlNow}</button><button class="btn quiet" data-act="type">${x.typeit}</button></div></div>`;
+  if (S.vs === "loading" || S.vs === "working") return `<div class="listening" role="status"><span class="dot">${ic("mic")}</span><span id="dlp">${S.vs === "loading" ? x.loading(S.dlp || 0) : x.working}</span></div><button class="btn quiet" data-act="type">${x.typeit}</button>`;
+  if (S.vs === "blocked" || S.vs === "unsupported" || S.vs === "netfail" || S.vs === "fbfail") return `<div class="vmsg" role="alert"><p>${x[S.vs]}</p><button class="btn quiet" data-act="type">${x.typeit}</button></div>`;
+  return `<button class="mic" data-act="voice"><span class="dot">${ic("mic")}</span><span>${x.voiceBtn}<br><span class="muted" style="font-weight:400;font-size:15px">${x.voiceHint}</span></span></button><p class="muted" style="font-size:14px;margin-top:6px">${SR ? x.engSR : x.engFB}</p>`;
 }
 function drawVoice(focus) {
   const v = document.getElementById("voice"); if (!v) return;
@@ -520,12 +578,13 @@ document.addEventListener("input", e => { if (e.target.id === "q") { e.target.re
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
   const act = el.dataset.act, b = S.book, copyOf = c => b.copies.find(k => k.c === c);
-  if (act === "lang") { S.lang = t().otherLang; try { sessionStorage.setItem("lang", S.lang); } catch (x) {} if (rec && S.vs === "listening") { try { rec.abort(); } catch (x) {} } if (S.vs !== "confirm") S.vs = "idle"; const box = document.getElementById("q"), typed = box ? box.value : null; render(false); if (typed !== null && document.getElementById("q")) document.getElementById("q").value = typed; document.querySelector(".langbtn").focus(); }
+  if (act === "lang") { S.lang = t().otherLang; try { sessionStorage.setItem("lang", S.lang); } catch (x) {} if (rec && S.vs === "listening") { try { rec.abort(); } catch (x) {} } if (mrec && mrec.state === "recording") { fbCancel = true; mrec.stop(); } if (S.vs !== "confirm") S.vs = "idle"; const box = document.getElementById("q"), typed = box ? box.value : null; render(false); if (typed !== null && document.getElementById("q")) document.getElementById("q").value = typed; document.querySelector(".langbtn").focus(); }
   else if (act === "voice") { startVoice(); drawVoice(true); }
   else if (act === "voice-retry") { e.preventDefault(); startVoice(); nav("search"); }
-  else if (act === "voice-stop") { S.vs = "idle"; try { rec.abort(); } catch (x) {} drawVoice(true); }
+  else if (act === "voice-stop") { if (mrec && mrec.state === "recording") { mrec.stop(); return; } S.vs = "idle"; try { rec.abort(); } catch (x) {} drawVoice(true); }
+  else if (act === "voice-dl") { S.vs = "loading"; S.dlp = 0; drawVoice(true); loadASR().then(() => { if (S.vs === "loading") fbRecord(); }).catch(() => { asr = null; if (S.vs === "loading") { S.vs = "fbfail"; drawVoice(true); } }); }
   else if (act === "voice-yes") { S.vs = "idle"; go(S.vq, true); }
-  else if (act === "type") { S.vs = "idle"; S.focus = "q"; nav("search"); }
+  else if (act === "type") { if (mrec && mrec.state === "recording") { fbCancel = true; mrec.stop(); } S.vs = "idle"; S.focus = "q"; nav("search"); }
   else if (act === "open") { S.book = BOOKS.find(k => k.id === el.dataset.id); S.notice = null; }
   else if (act === "where") { S.copy = copyOf(el.dataset.c); }
   else if (act === "adaptive") { S.adaptive = !S.adaptive; S.focus = "adaptive"; render(false); }
