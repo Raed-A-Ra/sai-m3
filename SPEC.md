@@ -48,12 +48,6 @@ letters, left to right, because that is what is printed on the spine.
   Try again and Type instead.
 - Not understood, microphone blocked, or no speech support: a message says what
   happened and offers Try again and Type instead. Typing always works.
-- Browsers with no speech recognition (Opera, Firefox): a fallback runs Whisper
-  (onnx-community/whisper-tiny) inside the page through transformers.js. It downloads
-  (about 40 MB, once) only after the user taps "Download now". No key, no server of ours.
-  It records up to 8 seconds, then sends the words to the same matcher. Because the small
-  model is often wrong, it asks "Did you say …?" unless the words name a book we hold.
-  A small line under the voice button says which engine is in use.
 
 ## AI layer 2 · adaptive (how sure is the shelf status)
 - A rule on each copy's scan history changes the screen:
