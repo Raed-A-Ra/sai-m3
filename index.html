@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Find a library book</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Readex+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Library copy-status app for a phone. One start-aligned column; calm green-on-paper UI.
+     The one loud element is the spine label on the "Where" screen: it is what the student looks for on the shelf. */
+  --paper:#f3f5f1; --surface:#ffffff; --ink:#16211e; --muted:#48564f; --line:#c3ccc6; --edge:#6d7a73;
+  --green:#1b5e4b; --green-soft:#e2f0ea;
+  --amber:#7a4700; --amber-soft:#fdf0cf;
+  --blue:#27477a;  --blue-soft:#e4ebf7;
+  --red:#8f2727;   --red-soft:#f8e6e3;
+  --f-ui:"Readex Pro","Noto Sans Arabic","Segoe UI",system-ui,-apple-system,sans-serif;
+  --f-label:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#e3e8e2;color:var(--ink);font:400 16px/1.5 var(--f-ui);-webkit-text-size-adjust:100%}
+.app{max-width:440px;min-height:100%;margin:0 auto;background:var(--paper);display:flex;flex-direction:column}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ic{flex:none;width:24px;height:24px}
+[dir=rtl] .flip{transform:scaleX(-1)}
+bdi.ltr{direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+a,button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:6px}
+.bar :focus-visible{outline-color:#fff}
+
+/* top bar */
+.bar{background:var(--green);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;min-height:60px}
+.bar .back,.bar .name{display:inline-flex;align-items:center;gap:4px;min-height:48px;color:#fff;font-weight:500;text-decoration:none}
+.bar .back{padding-inline-end:10px}
+.bar .name{padding-inline-start:4px;font-weight:600}
+.langbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;background:transparent;color:#fff;border:1.5px solid #fff;border-radius:22px;cursor:pointer;font-weight:500}
+
+main{flex:1;padding:20px 16px 8px;display:flex;flex-direction:column;gap:14px}
+main:focus{outline:none}
+h1{font-size:26px;line-height:1.25;font-weight:600;margin:0;text-wrap:balance}
+h1:focus{outline:none}
+h2{font-size:18px;font-weight:600;margin:6px 0 0}
+p{margin:0}
+.muted{color:var(--muted)}
+.lede{color:var(--muted);font-size:17px}
+
+/* form */
+.field{display:flex;flex-direction:column;gap:6px}
+label{font-weight:500}
+input[type=search]{width:100%;min-height:56px;padding:12px 14px;border:2px solid var(--edge);border-radius:12px;background:var(--surface);font-size:18px;-webkit-appearance:none;appearance:none}
+input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
+input[aria-invalid=true]{border-color:var(--red)}
+.err{color:var(--red);font-weight:500;min-height:0}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;padding:12px 16px;border-radius:12px;border:2px solid var(--green);background:var(--green);color:#fff;font-weight:600;font-size:17px;text-decoration:none;cursor:pointer;text-align:center}
+.btn.quiet{background:var(--surface);color:var(--green)}
+.linkbtn{display:inline-flex;align-items:center;gap:6px;min-height:48px;padding:0 2px;background:none;border:0;color:var(--green);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>.btn{flex:1 1 150px;width:auto}
+
+/* voice */
+.voice{border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:10px}
+.mic{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;padding:10px 14px;border-radius:38px;border:2px solid var(--green);background:var(--surface);color:var(--green);font-weight:600;font-size:18px;cursor:pointer;text-align:start}
+.mic .dot{flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:var(--green);color:#fff}
+.listening{display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:16px;background:var(--green-soft);border:2px solid var(--green);font-weight:500}
+.listening .dot{flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:var(--green);color:#fff;animation:pulse 1.4s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(27,94,75,.55)}100%{box-shadow:0 0 0 18px rgba(27,94,75,0)}}
+@media (prefers-reduced-motion:reduce){.listening .dot{animation:none}}
+.vmsg{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;background:var(--amber-soft);border:2px solid var(--amber)}
+.vmsg p{font-weight:500}
+.heard{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:8px 12px;border-radius:12px;background:var(--blue-soft);color:var(--blue);font-weight:500}
+.heard .linkbtn{color:var(--blue)}
+
+/* results */
+ul.plain{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.card{display:block;background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:14px;text-decoration:none;color:var(--ink)}
+a.card{display:flex;align-items:center;gap:10px}
+a.card .txt{flex:1;min-width:0}
+.title{font-size:18px;font-weight:600;line-height:1.3}
+.st{display:flex;align-items:flex-start;gap:8px;font-weight:600;line-height:1.35}
+.st .ic{margin-top:-1px}
+.st.sure{color:var(--green)} .st.unsure{color:var(--amber)} .st.trolley{color:var(--blue)} .st.out,.st.reported{color:var(--red)}
+.card .st{margin-top:8px;font-size:15px}
+.sum{font-size:17px}
+
+/* copies */
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;padding:8px 0;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer;text-align:start;font-weight:500}
+.switch .track{flex:none;width:52px;height:30px;border-radius:15px;border:2px solid var(--edge);background:var(--surface);position:relative}
+.switch .track::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:var(--edge)}
+.switch[aria-checked=true] .track{background:var(--green);border-color:var(--green)}
+.switch[aria-checked=true] .track::after{background:#fff;inset-inline-start:25px}
+.copy{background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.copy.best{border:2.5px solid var(--green)}
+.copy .st{font-size:17px}
+.tag{align-self:flex-start;padding:2px 10px;border-radius:12px;background:var(--green);color:#fff;font-size:14px;font-weight:600}
+.explain{padding:10px 12px;border-radius:10px;font-size:15px;display:flex;flex-direction:column;gap:4px}
+.explain.sure{background:var(--green-soft)} .explain.unsure{background:var(--amber-soft)}
+.explain strong{font-weight:600;font-size:16px}
+.copy .acts{display:flex;flex-direction:column;gap:2px;margin-top:2px}
+.notice{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 14px;border-radius:12px;background:var(--green-soft);border:1.5px solid var(--green);font-weight:500}
+.note{font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
+
+/* where */
+.where{display:flex;gap:18px;align-items:center;background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:18px}
+.spine{flex:none;direction:ltr;width:118px;padding:14px 8px;background:#fff;border:2px solid var(--ink);border-radius:4px;font:500 23px/1.25 var(--f-label);text-align:center;transform:rotate(-2deg);box-shadow:3px 4px 0 var(--line)}
+.spine span{display:block}
+.spine .c{font-size:15px;margin-top:6px;color:var(--muted)}
+dl.loc{margin:0;display:grid;gap:10px}
+dl.loc dt{font-size:14px;color:var(--muted)}
+dl.loc dd{margin:0;font-size:24px;font-weight:600;line-height:1.2}
+.hintline{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:15px}
+.hintline.sure{background:var(--green-soft)} .hintline.unsure{background:var(--amber-soft)}
+.live{min-height:24px;font-weight:500;color:var(--green)}
+
+footer{padding:14px 16px 20px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar" id="bar"></header>
+  <main id="view" tabindex="-1"></main>
+  <footer id="foot"></footer>
+</div>
+<div class="sr" id="live" aria-live="polite"></div>
+
+<script>
+/* =====================================================================
+   Find a library book · hi-fi prototype · AI 418 M3 · Team SAI
+   One file, no server, no API key. Catalogue data is SIMULATED.
+   Layer 1 (conversational): voice search with the browser's speech API.
+   Layer 2 (adaptive): a rule on each copy's scan history sorts the copies
+   and says how sure the "on the shelf" status is.
+   ===================================================================== */
+
+/* ---------- 1. Time: everything is relative to the real clock ---------- */
+const NOW = new Date(); NOW.setSeconds(0, 0);
+const minsAgo = m => { const d = new Date(NOW.getTime() - m * 60000); d.setMinutes(Math.round(d.getMinutes() / 5) * 5, 0, 0); return d; };
+const daysAgoAt = (n, h, m) => { const d = new Date(NOW); d.setDate(d.getDate() - n); d.setHours(h, m, 0, 0); return d; };
+const inDays = n => { const d = new Date(NOW); d.setDate(d.getDate() + n); return d; };
+const dayIndex = d => Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 864e5);
+const daysBetween = (a, b) => Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
+
+/* ---------- 2. Simulated catalogue ---------- */
+const BOOKS = [
+  { id: "wn", title: "White Nights", ar: "الليالي البيضاء", author: "Fyodor Dostoevsky", arAuthor: "فيودور دوستويفسكي",
+    alias: ["white night", "dostoyevsky", "وايت نايتس", "ليالي بيضاء"], floor: 1, shelf: "C-12", call: ["891.73", "DOS"],
+    copies: [
+      { c: "A", st: "shelf", scan: minsAgo(130) },
+      { c: "B", st: "out", due: inDays(3) },
+      { c: "C", st: "trolley", at: minsAgo(25) },
+      { c: "D", st: "shelf", scan: daysAgoAt(4, 14, 20), readInside: true } ] },
+  { id: "cp", title: "Crime and Punishment", ar: "الجريمة والعقاب", author: "Fyodor Dostoevsky", arAuthor: "فيودور دوستويفسكي",
+    alias: ["crime & punishment", "dostoyevsky", "كرايم اند بانشمنت"], floor: 1, shelf: "C-12", call: ["891.73", "DOS"],
+    copies: [
+      { c: "A", st: "out", due: inDays(10) },
+      { c: "B", st: "out", due: inDays(17) } ] },
+  { id: "prml", title: "Pattern Recognition and Machine Learning", ar: "التعرف على الأنماط وتعلم الآلة", author: "Christopher Bishop", arAuthor: "كريستوفر بيشوب",
+    alias: ["prml", "bishop machine learning"], floor: 2, shelf: "F-03", call: ["006.4", "BIS"],
+    copies: [
+      { c: "A", st: "shelf", scan: minsAgo(60) },
+      { c: "B", st: "shelf", scan: daysAgoAt(1, 16, 5) } ] },
+  { id: "clrs", title: "Introduction to Algorithms", ar: "مقدمة في الخوارزميات", author: "Thomas Cormen", arAuthor: "توماس كورمن",
+    alias: ["clrs", "algorithms", "الخوارزميات"], floor: 2, shelf: "E-07", call: ["005.1", "COR"],
+    copies: [
+      { c: "A", st: "out", due: inDays(5) },
+      { c: "B", st: "shelf", scan: daysAgoAt(5, 11, 40), readInside: true } ] },
+  { id: "aima", title: "Artificial Intelligence: A Modern Approach", ar: "الذكاء الاصطناعي: نهج حديث", author: "Stuart Russell and Peter Norvig", arAuthor: "ستيوارت راسل وبيتر نورفيج",
+    alias: ["aima", "russell norvig", "الذكاء الاصطناعي"], floor: 2, shelf: "F-01", call: ["006.3", "RUS"],
+    copies: [
+      { c: "A", st: "shelf", scan: minsAgo(185) },
+      { c: "B", st: "out", due: inDays(8) } ] },
+  { id: "doet", title: "The Design of Everyday Things", ar: "تصميم الأشياء اليومية", author: "Don Norman", arAuthor: "دونالد نورمان",
+    alias: ["design of everyday things", "donald norman"], floor: 1, shelf: "B-04", call: ["620.82", "NOR"],
+    copies: [
+      { c: "A", st: "trolley", at: minsAgo(40) },
+      { c: "B", st: "out", due: inDays(6) } ] }
+];
+
+/* ---------- 3. App state (kept in memory only) ---------- */
+const S = { lang: "en", q: "", voice: false, hits: null, near: null, book: null, copy: null,
+            adaptive: true, reported: {}, notice: null, vs: "idle", vq: "", focus: null };
+try { const l = sessionStorage.getItem("lang"); if (l === "ar" || l === "en") S.lang = l; } catch (e) {}
+
+/* ---------- 4. Words, numbers and dates in both languages ---------- */
+const AR = n => new Intl.NumberFormat("ar-u-nu-arab", { useGrouping: false }).format(n);
+const LET = { A: "أ", B: "ب", C: "ج", D: "د" };
+const ltr = s => `<bdi class="ltr" dir="ltr" lang="en">${s}</bdi>`;
+const arDays = n => n === 1 ? "يوم واحد" : n === 2 ? "يومين" : n <= 10 ? `${AR(n)} أيام` : `${AR(n)} يومًا`;
+const arCopies = n => n === 1 ? "نسخة واحدة" : n === 2 ? "نسختان" : `${AR(n)} نسخ`;
+const arOf = n => n === 1 ? "نسخة واحدة" : n === 2 ? "نسختين" : `${AR(n)} نسخ`;
+
+const fmtDate = d => S.lang === "ar"
+  ? new Intl.DateTimeFormat("ar-u-ca-gregory-nu-arab", { weekday: "long", day: "numeric", month: "long" }).format(d).replace("،", "")
+  : new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(d).replace(",", "");
+const fmtTime = d => S.lang === "ar"
+  ? new Intl.DateTimeFormat("ar-u-nu-arab", { hour: "numeric", minute: "2-digit", hour12: true }).format(d)
+  : new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+function when(d) {              // "today 08:30", "yesterday 16:05", "on Wednesday 11 November"
+  const diff = dayIndex(NOW) - dayIndex(d);
+  if (S.lang === "ar") return diff <= 0 ? `اليوم ${fmtTime(d)}` : diff === 1 ? `أمس ${fmtTime(d)}` : `يوم ${fmtDate(d)}`;
+  return diff <= 0 ? `today ${fmtTime(d)}` : diff === 1 ? `yesterday ${fmtTime(d)}` : `on ${fmtDate(d)}`;
+}
+
+const T = {
+  en: {
+    app: "Find a library book", other: "العربية", otherLang: "ar",
+    lede: "See if a copy is on the shelf before you go. No login needed.",
+    qLabel: "Title or author", qPh: "For example, White Nights", search: "Search",
+    empty: "Type a title or an author’s name first.",
+    voiceBtn: "Search by voice", voiceHint: "Say a title or an author’s name in English.",
+    listening: "Listening. Say a title or an author’s name.", stop: "Stop listening",
+    nocatch: "I didn’t catch that. Speak again, closer to the phone, or type the title.",
+    blocked: "The microphone is blocked. Allow it in your browser, or type the title.",
+    unsupported: "Voice search does not work in this browser. Type the title instead.",
+    netfail: "Voice search needs an internet connection. Type the title instead.",
+    again: "Try again", typeit: "Type instead",
+    didYouSay: q => `Did you say “${q}”?`, yes: "Yes", noAgain: "No, try again",
+    heard: q => `I heard “${q}”.`, heardFix: "Not what you said?",
+    results: "Results", nMatch: (n, q) => n === 1 ? `1 book matches “${q}”` : `${n} books match “${q}”`,
+    change: "Change search", backResults: "Results", backCopies: "All copies", back: "Back",
+    copies: n => `Copies (${n})`, copy: c => `Copy ${c}`,
+    adaptive: "Sort and explain by how sure we are",
+    stSure: "on the shelf now", stUnsure: "probably on the shelf, not sure", stListed: "listed as on the shelf",
+    stTrolley: w => `returned ${w}, not on the shelf yet`, stOut: "borrowed", stReported: w => `reported not on the shelf ${w}`,
+    best: "Best bet", place: (f, s) => `Floor ${f}, shelf ${s}`,
+    whySure: (w, s) => `<strong>Scanned ${w}</strong> onto shelf ${s}. Not borrowed since.`,
+    confSure: "Usually right to within a few hours of its last scan.",
+    whyUnsure: (n, d, s) => `<strong>Last scanned ${n} days ago</strong> (${d}) onto shelf ${s}. Nothing scanned since.`,
+    confUnsure: "Not sure, because this book is often read inside the library and may not be back on its shelf.",
+    lastScan: w => `Last scanned ${w}`,
+    trolley: "It is on the returns trolley at the desk. Ask at the desk for it.",
+    due: (d, n) => `Due back ${d} (in ${n} days)`,
+    reportedNote: "We told the desk. Staff will look for it.",
+    where: c => `Where to find copy ${c}`, report: "Not on the shelf?", undo: "Undo",
+    floor: "Floor", shelf: "Shelf", callno: "Call number", spineHint: "Look for this label on the book’s spine.",
+    whereSure: w => `Scanned onto this shelf ${w}.`, whereUnsure: n => `Not sure it is there: last scanned ${n} days ago.`,
+    copyLoc: "Copy the location", copied: "Copied.", copyFail: "Could not copy. Write this down:",
+    notThere: "If it is not there", notThereP: "Tell us, and show this screen at the desk. Staff will check the returns trolley and the records.",
+    tell: "Tell us it is not on the shelf", told: c => `Thanks. We told the desk that copy ${c} is not on its shelf.`, undone: "Undone.",
+    another: "Search for another book",
+    noMatch: q => `No book matches “${q}”`, dym: "Did you mean this book?",
+    notHeld: "The library does not hold a book with this title or author.", notHeldTip: "Check the spelling, or search by the author’s name.",
+    againLabel: "Try again: title or author", searchAgain: "Search again",
+    note: w => `Status changes when a copy is scanned at the desk or the self-checkout. Last change: ${w}.`,
+    foot: "Student prototype for AI 418. Simulated data, not the UPM catalogue.",
+    sumSure: (s, t, u) => `${s} of ${t} ${t === 1 ? "copy" : "copies"} on the shelf now` + (u ? `, ${u} more probably` : ""),
+    sumUnsure: u => `${u === 1 ? "1 copy is" : u + " copies are"} probably on the shelf, not sure`,
+    sumTrolley: "No copy on the shelf yet. One was just returned: ask at the desk.",
+    sumNone: (d, n) => `No copy on the shelf now. Next back ${d} (in ${n} days)`,
+    sumListed: (s, t) => `${s} of ${t} ${t === 1 ? "copy" : "copies"} listed as on the shelf`
+  },
+  ar: {
+    app: "ابحث عن كتاب في المكتبة", other: "English", otherLang: "en",
+    lede: "اعرف هل توجد نسخة على الرف قبل أن تذهب. بدون تسجيل دخول.",
+    qLabel: "العنوان أو المؤلف", qPh: "مثال: الليالي البيضاء", search: "ابحث",
+    empty: "اكتب عنوان الكتاب أو اسم المؤلف أولًا.",
+    voiceBtn: "ابحث بصوتك", voiceHint: "قل عنوان الكتاب أو اسم المؤلف بالعربية.",
+    listening: "أستمع الآن. قل عنوان الكتاب أو اسم المؤلف.", stop: "أوقف الاستماع",
+    nocatch: "لم أسمعك جيدًا. تكلّم مرة أخرى وقرّب الجوال، أو اكتب العنوان.",
+    blocked: "الميكروفون محظور. اسمح به في المتصفح، أو اكتب العنوان.",
+    unsupported: "البحث الصوتي لا يعمل في هذا المتصفح. اكتب العنوان.",
+    netfail: "البحث الصوتي يحتاج إلى اتصال بالإنترنت. اكتب العنوان.",
+    again: "حاول مرة أخرى", typeit: "اكتب العنوان",
+    didYouSay: q => `هل قلت «${q}»؟`, yes: "نعم", noAgain: "لا، سأحاول مرة أخرى",
+    heard: q => `سمعتُ «${q}».`, heardFix: "ليس ما قلته؟",
+    results: "النتائج", nMatch: (n, q) => n === 1 ? `كتاب واحد يطابق «${q}»` : n === 2 ? `كتابان يطابقان «${q}»` : `${AR(n)} كتب تطابق «${q}»`,
+    change: "غيّر البحث", backResults: "النتائج", backCopies: "كل النسخ", back: "رجوع",
+    copies: n => `النسخ (${AR(n)})`, copy: c => `النسخة ${LET[c]}`,
+    adaptive: "رتّب واشرح حسب مدى التأكد",
+    stSure: "على الرف الآن", stUnsure: "على الرف غالبًا، غير مؤكد", stListed: "مسجّلة على الرف",
+    stTrolley: w => `أُعيدت ${w}، ولم توضع على الرف بعد`, stOut: "مُعارة", stReported: w => `بُلِّغ ${w} أنها ليست على الرف`,
+    best: "الأضمن", place: (f, s) => `الطابق ${AR(f)}، الرف ${s}`,
+    whySure: (w, s) => `<strong>مُسحت ${w}</strong> على الرف ${s}. ولم تُعَر بعد ذلك.`,
+    confSure: "صحيحة غالبًا خلال ساعات قليلة من آخر مسح.",
+    whyUnsure: (n, d, s) => `<strong>آخر مسح قبل ${arDays(n)}</strong> (${d}) على الرف ${s}. ولا مسح بعده.`,
+    confUnsure: "غير مؤكد، لأن هذا الكتاب يُقرأ كثيرًا داخل المكتبة وقد لا يكون أُعيد إلى رفه.",
+    lastScan: w => `آخر مسح ${w}`,
+    trolley: "هي على عربة الكتب المُعادة عند المكتب. اطلبها من الموظف.",
+    due: (d, n) => `تعود ${d} (بعد ${arDays(n)})`,
+    reportedNote: "أبلغنا المكتب. سيبحث عنها الموظفون.",
+    where: c => `أين أجد النسخة ${LET[c]}`, report: "ليست على الرف؟", undo: "تراجع",
+    floor: "الطابق", shelf: "الرف", callno: "رقم الاستدعاء", spineHint: "ابحث عن هذا الملصق على كعب الكتاب.",
+    whereSure: w => `مُسحت على هذا الرف ${w}.`, whereUnsure: n => `غير مؤكد أنها هناك: آخر مسح قبل ${arDays(n)}.`,
+    copyLoc: "انسخ الموقع", copied: "تم النسخ.", copyFail: "تعذّر النسخ. اكتب هذا:",
+    notThere: "إذا لم تجدها", notThereP: "أبلغنا، واعرض هذه الشاشة على موظف المكتب. سيبحث في عربة الكتب المُعادة وفي السجلات.",
+    tell: "أبلغنا أنها ليست على الرف", told: c => `شكرًا. أبلغنا المكتب أن النسخة ${LET[c]} ليست على رفها.`, undone: "تم التراجع.",
+    another: "ابحث عن كتاب آخر",
+    noMatch: q => `لا يوجد كتاب يطابق «${q}»`, dym: "هل تقصد هذا الكتاب؟",
+    notHeld: "المكتبة لا تملك كتابًا بهذا العنوان أو لهذا المؤلف.", notHeldTip: "تحقق من الإملاء، أو ابحث باسم المؤلف.",
+    againLabel: "حاول مرة أخرى: العنوان أو المؤلف", searchAgain: "ابحث مرة أخرى",
+    note: w => `تتغير الحالة عند مسح النسخة في المكتب أو في جهاز الإعارة الذاتية. آخر تغيير: ${w}.`,
+    foot: "نموذج طلابي لمقرر AI 418. بيانات تجريبية، وليست فهرس مكتبة الجامعة.",
+    sumSure: (s, t, u) => `${arCopies(s)} من ${arOf(t)} على الرف الآن` + (u ? `، و${arCopies(u)} أخرى غالبًا` : ""),
+    sumUnsure: u => `${arCopies(u)} على الرف غالبًا، غير مؤكد`,
+    sumTrolley: "لا توجد نسخة على الرف بعد. أُعيدت نسخة للتو: اطلبها من المكتب.",
+    sumNone: (d, n) => `لا توجد نسخة على الرف الآن. تعود أول نسخة ${d} (بعد ${arDays(n)})`,
+    sumListed: (s, t) => `${arCopies(s)} من ${arOf(t)} مسجّلة على الرف`
+  }
+};
+const t = () => T[S.lang];
+const esc = s => String(s).replace(/[&<>"]/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+const bTitle = b => S.lang === "ar" ? b.ar : b.title;
+const bAuthor = b => S.lang === "ar" ? b.arAuthor : b.author;
+const num = n => S.lang === "ar" ? AR(n) : String(n);
+
+/* ---------- 5. Icons (decorative: hidden from screen readers) ---------- */
+const ICON = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
+  sure: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8 5.2-5.6"/>',
+  unsure: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8M12 16.9v.1"/>',
+  trolley: '<path d="M3 5h3l2 10h10l2-7H8"/><circle cx="10" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+  out: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  reported: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
+  back: '<path d="m14 6-6 6 6 6"/>', fwd: '<path d="m10 6 6 6-6 6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
+  pin: '<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'
+};
+const ic = (n, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON[n]}</svg>`;
+
+/* ---------- 6. Search: the same matcher for typed and spoken words ---------- */
+function norm(s) {
+  s = String(s).toLowerCase();
+  s = s.replace(/[ً-ْٰـ]/g, "");                       // Arabic accents and stretch mark
+  s = s.replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي");
+  s = s.replace(/[^a-z0-9ء-ي\s]/g, " ").replace(/\s+/g, " ").trim();
+  s = s.replace(/^(the|a|an) /, "");
+  return s.split(" ").map(w => w.startsWith("ال") && w.length > 4 ? w.slice(2) : w).join(" ");   // drop Arabic "the"
+}
+function lev(a, b) {            // edit distance: how many letters differ
+  const m = []; for (let i = 0; i <= a.length; i++) { m[i] = [i]; for (let j = 1; j <= b.length; j++) m[i][j] = i ? Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : j; }
+  return m[a.length][b.length];
+}
+function search(q) {
+  const n = norm(q); if (n.length < 2) return { hits: [], near: null };
+  const words = n.split(" ").filter(w => w.length > 1);
+  const hay = b => [b.title, b.ar, b.author, b.arAuthor].concat(b.alias).map(norm);
+  const hits = BOOKS.filter(b => { const h = hay(b); const all = h.join(" | "); return h.some(x => x.includes(n)) || (words.length > 0 && words.every(w => all.includes(w))); });
+  let near = null, best = 99;
+  if (!hits.length) BOOKS.forEach(b => hay(b).forEach(x => {
+    [x].concat(x.split(" ").filter(w => w.length > 4)).forEach(c => { const d = lev(n, c); if (d < best) { best = d; near = b; } });
+  }));
+  return { hits, near: best <= Math.max(1, Math.floor(n.length / 4)) ? near : null };
+}
+function go(q, viaVoice) {
+  S.q = q.trim().replace(/[.?!؟،]+$/, ""); S.voice = !!viaVoice; S.notice = null;   // speech often adds a full stop
+  const r = search(S.q); S.hits = r.hits; S.near = r.near;
+  nav(r.hits.length ? "results" : "nomatch");
+}
+
+/* ---------- 7. Layer 2 (adaptive): how sure is "on the shelf"? ---------- */
+const key = (b, c) => b.id + ":" + c.c;
+function level(b, c) {
+  if (S.reported[key(b, c)]) return "reported";
+  if (c.st !== "shelf") return c.st;                                        // "trolley" or "out"
+  const hours = (NOW - c.scan) / 36e5;
+  return (hours >= 72 || (c.readInside && hours >= 48)) ? "unsure" : "sure"; // THE RULE
+}
+const RANK = { sure: 0, unsure: 1, trolley: 2, out: 3, reported: 4 };
+function ranked(b) {            // surest first; with the layer off: plain copy order
+  const list = b.copies.slice();
+  if (!S.adaptive) return list;
+  return list.sort((x, y) => RANK[level(b, x)] - RANK[level(b, y)] || (level(b, x) === "sure" ? y.scan - x.scan : level(b, x) === "out" ? x.due - y.due : 0));
+}
+function summary(b) {           // one status line per book, used on Results and Copies
+  const L = b.copies.map(c => level(b, c)), n = k => L.filter(x => x === k).length, total = b.copies.length;
+  if (!S.adaptive && n("sure") + n("unsure")) return { cls: "sure", text: t().sumListed(n("sure") + n("unsure"), total) };   // layer off: plain catalogue count
+  if (n("sure")) return { cls: "sure", text: t().sumSure(n("sure"), total, n("unsure")) };
+  if (n("unsure")) return { cls: "unsure", text: t().sumUnsure(n("unsure")) };
+  if (n("trolley")) return { cls: "trolley", text: t().sumTrolley };
+  const next = b.copies.filter(c => c.st === "out").sort((x, y) => x.due - y.due)[0];
+  return { cls: "out", text: t().sumNone(fmtDate(next.due), daysBetween(NOW, next.due)) };
+}
+function lastChange(b) { return b.copies.map(c => c.scan || c.at || null).filter(Boolean).concat(Object.keys(S.reported).filter(k => k.startsWith(b.id + ":")).map(k => S.reported[k])).sort((x, y) => y - x)[0] || daysAgoAt(3, 14, 20); }
+
+/* ---------- 8. Layer 1 (conversational): voice search ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function startVoice() {
+  if (!SR) { S.vs = "unsupported"; return; }
+  try {
+    rec = new SR(); rec.lang = S.lang === "ar" ? "ar-SA" : "en-US"; rec.interimResults = false; rec.maxAlternatives = 3;
+    let got = false;
+    rec.onresult = e => { got = true; heard(Array.from(e.results[0]).map(a => ({ t: a.transcript, c: a.confidence || 0 }))); };
+    rec.onerror = e => { if (e.error === "aborted" || S.vs !== "listening") return; got = true; S.vs = (e.error === "not-allowed" || e.error === "service-not-allowed") ? "blocked" : e.error === "network" ? "netfail" : "nocatch"; drawVoice(true); };
+    rec.onend = () => { if (!got && S.vs === "listening") { S.vs = "nocatch"; drawVoice(true); } };
+    rec.start(); S.vs = "listening";
+  } catch (e) { S.vs = "blocked"; }
+}
+function heard(alts) {
+  const direct = alts.find(a => search(a.t).hits.length);     // prefer what matches a book
+  const top = direct || alts[0];
+  if (!direct && top.c > 0 && top.c < 0.5) { S.vs = "confirm"; S.vq = top.t.trim().replace(/[.?!؟،]+$/, ""); drawVoice(true); return; }   // unsure: ask first
+  S.vs = "idle"; go(top.t, true);
+}
+function voiceHTML() {
+  const x = t(), two = `<div class="row"><button class="btn" data-act="voice">${ic("mic")}${x.again}</button><button class="btn quiet" data-act="type">${x.typeit}</button></div>`;
+  if (S.vs === "listening") return `<div class="listening" role="status"><span class="dot">${ic("mic")}</span><span>${x.listening}</span></div><button class="btn quiet" data-act="voice-stop">${ic("stop")}${x.stop}</button>`;
+  if (S.vs === "confirm") return `<div class="vmsg" role="alert"><p>${esc(x.didYouSay(S.vq))}</p><div class="row"><button class="btn" data-act="voice-yes">${x.yes}</button><button class="btn quiet" data-act="voice">${x.noAgain}</button></div></div>`;
+  if (S.vs === "nocatch") return `<div class="vmsg" role="alert"><p>${x.nocatch}</p>${two}</div>`;
+  if (S.vs === "blocked" || S.vs === "unsupported" || S.vs === "netfail") return `<div class="vmsg" role="alert"><p>${x[S.vs]}</p><button class="btn quiet" data-act="type">${x.typeit}</button></div>`;
+  return `<button class="mic" data-act="voice"><span class="dot">${ic("mic")}</span><span>${x.voiceBtn}<br><span class="muted" style="font-weight:400;font-size:15px">${x.voiceHint}</span></span></button>`;
+}
+function drawVoice(focus) {
+  const v = document.getElementById("voice"); if (!v) return;
+  v.innerHTML = voiceHTML();
+  if (focus) { const b = v.querySelector("button"); if (b) b.focus(); }
+}
+const heardBar = () => S.voice ? `<p class="heard">${ic("mic")}<span>${esc(t().heard(S.q))} ${t().heardFix}</span><button class="linkbtn" data-act="voice-retry">${t().again}</button><button class="linkbtn" data-act="type">${t().typeit}</button></p>` : "";
+
+/* ---------- 9. Screens ---------- */
+const VIEWS = {
+  search() {
+    const x = t();
+    return `<h1 tabindex="-1">${x.app}</h1><p class="lede">${x.lede}</p>
+      <form data-form="search" novalidate><div class="field"><label for="q">${x.qLabel}</label>
+        <input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="${x.qPh}" value="${esc(S.q)}" aria-describedby="qerr">
+        <p class="err" id="qerr" role="alert"></p></div>
+        <button class="btn" type="submit">${ic("search")}${x.search}</button></form>
+      <section class="voice" id="voice" aria-label="${x.voiceBtn}">${voiceHTML()}</section>`;
+  },
+  results() {
+    const x = t();
+    return `<h1 tabindex="-1">${x.results}</h1>${heardBar()}<p class="muted">${esc(x.nMatch(S.hits.length, S.q))}</p>
+      <ul class="plain">${S.hits.map(b => { const s = summary(b); return `<li><a class="card" href="#book" data-act="open" data-id="${b.id}"><span class="txt"><span class="title">${esc(bTitle(b))}</span><br><span class="muted">${esc(bAuthor(b))}</span><span class="st ${s.cls}">${ic(s.cls)}<span>${s.text}</span></span></span>${ic("fwd", "flip")}</a></li>`; }).join("")}</ul>`;
+  },
+  book() {
+    const x = t(), b = S.book, s = summary(b), list = ranked(b);
+    const shelfish = list.filter(c => ["sure", "unsure"].includes(level(b, c)));
+    const notice = S.notice ? `<div class="notice" role="status"><span>${S.notice.undone ? x.undone : x.told(S.notice.c)}</span>${S.notice.undone ? "" : `<button class="linkbtn" id="undo" data-act="undo" data-c="${S.notice.c}">${x.undo}</button>`}</div>` : "";
+    const rows = list.map(c => {
+      const lv = level(b, c), name = x.copy(c.c), shelf = ltr(b.shelf);
+      let h = "";
+      if (lv === "sure" || lv === "unsure") {
+        const best = S.adaptive && lv === "sure" && shelfish.length > 1 && c === shelfish[0];
+        const days = daysBetween(c.scan, NOW);
+        h = `<li class="copy${best ? " best" : ""}">${best ? `<span class="tag">${x.best}</span>` : ""}`;
+        if (S.adaptive) {
+          h += `<p class="st ${lv}">${ic(lv)}<span>${name}: ${lv === "sure" ? x.stSure : x.stUnsure}</span></p><p>${x.place(b.floor, shelf)}</p>
+            <div class="explain ${lv}"><p>${lv === "sure" ? x.whySure(when(c.scan), shelf) : x.whyUnsure(days, fmtDate(c.scan), shelf)}</p><p>${lv === "sure" ? x.confSure : x.confUnsure}</p></div>`;
+        } else {
+          h += `<p class="st sure">${ic("sure")}<span>${name}: ${x.stListed}</span></p><p>${x.place(b.floor, shelf)}</p><p class="muted">${x.lastScan(when(c.scan))}</p>`;
+        }
+        h += `<div class="acts"><a class="btn" href="#where" data-act="where" data-c="${c.c}">${ic("pin")}${x.where(c.c)}</a><button class="linkbtn" data-act="report" data-c="${c.c}">${x.report}</button></div></li>`;
+      } else if (lv === "trolley") {
+        h = `<li class="copy"><p class="st trolley">${ic("trolley")}<span>${name}: ${x.stTrolley(when(c.at))}</span></p><p>${x.trolley}</p></li>`;
+      } else if (lv === "out") {
+        h = `<li class="copy"><p class="st out">${ic("out")}<span>${name}: ${x.stOut}</span></p><p>${x.due(fmtDate(c.due), daysBetween(NOW, c.due))}</p></li>`;
+      } else {
+        h = `<li class="copy"><p class="st reported">${ic("reported")}<span>${name}: ${x.stReported(when(S.reported[key(b, c)]))}</span></p><p>${x.reportedNote}</p><div class="acts"><button class="linkbtn" data-act="undo" data-c="${c.c}">${x.undo}</button></div></li>`;
+      }
+      return h;
+    }).join("");
+    return `<h1 tabindex="-1">${esc(bTitle(b))}</h1><p class="muted">${esc(bAuthor(b))}</p>${notice}
+      <p class="st sum ${s.cls}">${ic(s.cls)}<span>${s.text}</span></p>
+      <h2>${x.copies(b.copies.length)}</h2>
+      <button class="switch" id="adaptive" role="switch" aria-checked="${S.adaptive}" data-act="adaptive"><span>${x.adaptive}</span><span class="track"></span></button>
+      <ul class="plain">${rows}</ul>
+      <p class="note">${x.note(when(lastChange(b)))}</p>`;
+  },
+  where() {
+    const x = t(), b = S.book, c = S.copy, lv = level(b, c), days = daysBetween(c.scan, NOW);
+    return `<h1 tabindex="-1">${x.where(c.c)}</h1><p class="muted">${esc(bTitle(b))}</p>
+      <div class="where"><div class="spine" lang="en" aria-hidden="true"><span>${b.call[0]}</span><span>${b.call[1]}</span><span class="c">c.${c.c}</span></div>
+        <dl class="loc"><div><dt>${x.floor}</dt><dd>${num(b.floor)}</dd></div><div><dt>${x.shelf}</dt><dd>${ltr(b.shelf)}</dd></div><div><dt>${x.callno}</dt><dd>${ltr(b.call.join(" "))}</dd></div></dl></div>
+      <p class="muted">${x.spineHint}</p>
+      ${S.adaptive ? `<p class="hintline ${lv}">${ic(lv)}<span>${lv === "sure" ? x.whereSure(when(c.scan)) : x.whereUnsure(days)}</span></p>` : `<p class="muted">${x.lastScan(when(c.scan))}</p>`}
+      <button class="btn quiet" data-act="copyloc">${ic("copy")}${x.copyLoc}</button><p class="live" id="copied" role="status"></p>
+      <h2>${x.notThere}</h2><p>${x.notThereP}</p>
+      <button class="btn quiet" data-act="report" data-c="${c.c}">${x.tell}</button>
+      <a class="linkbtn" href="#search" data-act="home">${x.another}</a>`;
+  },
+  nomatch() {
+    const x = t(), b = S.near, s = b ? summary(b) : null;
+    return `<h1 tabindex="-1">${esc(x.noMatch(S.q))}</h1>${heardBar()}
+      ${b ? `<p>${x.dym}</p><a class="card" href="#book" data-act="open" data-id="${b.id}"><span class="txt"><span class="title">${esc(bTitle(b))}</span><br><span class="muted">${esc(bAuthor(b))}</span><span class="st ${s.cls}">${ic(s.cls)}<span>${s.text}</span></span></span>${ic("fwd", "flip")}</a>`
+          : `<p><strong>${x.notHeld}</strong></p><p class="muted">${x.notHeldTip}</p>`}
+      <form data-form="again" novalidate><div class="field"><label for="q">${x.againLabel}</label>
+        <input id="q" type="search" autocomplete="off" enterkeyhint="search" value="${esc(S.q)}" aria-describedby="qerr"><p class="err" id="qerr" role="alert"></p></div>
+        <button class="btn" type="submit">${ic("search")}${x.searchAgain}</button></form>`;
+  }
+};
+
+/* ---------- 10. Router ---------- */
+const ROUTES = ["search", "results", "book", "where", "nomatch"];
+function route() {
+  let r = (location.hash || "#search").slice(1); if (!ROUTES.includes(r)) r = "search";
+  if ((r === "results" && !(S.hits && S.hits.length)) || (r === "book" && !S.book) || (r === "nomatch" && !S.q)) r = "search";
+  if (r === "where" && (!S.book || !S.copy || !["sure", "unsure"].includes(level(S.book, S.copy)))) r = S.book ? "book" : "search";
+  return r;
+}
+function nav(r) { if (location.hash === "#" + r) render(true); else location.hash = r; }
+function render(moveFocus) {
+  const r = route(), x = t();
+  document.documentElement.lang = S.lang; document.documentElement.dir = S.lang === "ar" ? "rtl" : "ltr";
+  const backTo = { results: ["search", x.change], book: [S.hits && S.hits.length ? "results" : "search", S.hits && S.hits.length ? x.backResults : x.back], where: ["book", x.backCopies], nomatch: ["search", x.back] }[r];
+  document.getElementById("bar").innerHTML = (backTo ? `<a class="back" href="#${backTo[0]}">${ic("back", "flip")}${backTo[1]}</a>` : `<span class="name">${x.app}</span>`)
+    + `<button class="langbtn" data-act="lang" lang="${x.otherLang}">${ic("globe")}${x.other}</button>`;
+  document.getElementById("view").innerHTML = VIEWS[r]();
+  document.getElementById("foot").textContent = x.foot;
+  const f = S.focus; S.focus = null;
+  if (f && document.getElementById(f)) document.getElementById(f).focus();
+  else if (moveFocus) { window.scrollTo(0, 0); const h = document.querySelector("#view h1"); if (h) h.focus({ preventScroll: true }); }
+}
+window.addEventListener("hashchange", () => render(true));
+
+/* ---------- 11. Actions ---------- */
+function submit(form) {
+  const input = form.querySelector("input"), err = form.querySelector(".err");
+  if (!input.value.trim()) { err.textContent = t().empty; input.setAttribute("aria-invalid", "true"); input.focus(); return; }
+  S.vs = "idle"; go(input.value, false);
+}
+document.addEventListener("submit", e => { e.preventDefault(); submit(e.target); });
+document.addEventListener("input", e => { if (e.target.id === "q") { e.target.removeAttribute("aria-invalid"); document.getElementById("qerr").textContent = ""; } });
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]"); if (!el) return;
+  const act = el.dataset.act, b = S.book, copyOf = c => b.copies.find(k => k.c === c);
+  if (act === "lang") { S.lang = t().otherLang; try { sessionStorage.setItem("lang", S.lang); } catch (x) {} if (rec && S.vs === "listening") { try { rec.abort(); } catch (x) {} } if (S.vs !== "confirm") S.vs = "idle"; const box = document.getElementById("q"), typed = box ? box.value : null; render(false); if (typed !== null && document.getElementById("q")) document.getElementById("q").value = typed; document.querySelector(".langbtn").focus(); }
+  else if (act === "voice") { startVoice(); drawVoice(true); }
+  else if (act === "voice-retry") { e.preventDefault(); startVoice(); nav("search"); }
+  else if (act === "voice-stop") { S.vs = "idle"; try { rec.abort(); } catch (x) {} drawVoice(true); }
+  else if (act === "voice-yes") { S.vs = "idle"; go(S.vq, true); }
+  else if (act === "type") { S.vs = "idle"; S.focus = "q"; nav("search"); }
+  else if (act === "open") { S.book = BOOKS.find(k => k.id === el.dataset.id); S.notice = null; }
+  else if (act === "where") { S.copy = copyOf(el.dataset.c); }
+  else if (act === "adaptive") { S.adaptive = !S.adaptive; S.focus = "adaptive"; render(false); }
+  else if (act === "report") { S.reported[key(b, copyOf(el.dataset.c))] = new Date(); S.notice = { c: el.dataset.c }; S.focus = "undo"; document.getElementById("live").textContent = t().told(el.dataset.c); nav("book"); }
+  else if (act === "undo") { delete S.reported[key(b, copyOf(el.dataset.c))]; S.notice = { undone: true }; document.getElementById("live").textContent = t().undone; render(true); }
+  else if (act === "copyloc") {
+    const c = S.copy, text = `${b.title}, copy ${c.c}: floor ${b.floor}, shelf ${b.shelf}, call number ${b.call.join(" ")}`, out = document.getElementById("copied");
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { out.textContent = t().copied; }, () => { out.textContent = t().copyFail + " " + text; });
+  }
+  else if (act === "home") { S.q = ""; S.voice = false; S.vs = "idle"; }
+});
+render(false);
+</script>
+</body>
+</html>
