@@ -387,7 +387,11 @@ function summary(b) {           // one status line per book, used on Results and
 function lastChange(b) { return b.copies.map(c => c.scan || c.at || null).filter(Boolean).concat(Object.keys(S.reported).filter(k => k.startsWith(b.id + ":")).map(k => S.reported[k])).sort((x, y) => y - x)[0] || daysAgoAt(3, 14, 20); }
 
 /* ---------- 8. Layer 1 (conversational): voice search ---------- */
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+// Opera and Brave expose speech recognition but it does not work there, so they use the fallback.
+// Add ?voice=device to the link to try the fallback in any browser.
+const FORCE_FB = /[?&]voice=device/.test(location.search) || !!window.opr || /\bOPR\//.test(navigator.userAgent) || !!navigator.brave;
+const SR = FORCE_FB ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
+let useFB = false;
 let rec = null;
 /* Fallback when the browser has no speech recognition (Opera, Firefox): Whisper running in the page
    through transformers.js. No key and no server of ours; the library and model download only when the user agrees. */
@@ -438,12 +442,14 @@ function fbStart() {
   S.vs = "idle"; fbRecord();
 }
 function startVoice() {
-  if (!SR) { fbStart(); return; }
+  if (!SR || useFB) { fbStart(); return; }
   try {
     rec = new SR(); rec.lang = S.lang === "ar" ? "ar-SA" : "en-US"; rec.interimResults = false; rec.maxAlternatives = 3;
     let got = false;
     rec.onresult = e => { got = true; heard(Array.from(e.results[0]).map(a => ({ t: a.transcript, c: a.confidence || 0 }))); };
-    rec.onerror = e => { if (e.error === "aborted" || S.vs !== "listening") return; got = true; S.vs = (e.error === "not-allowed" || e.error === "service-not-allowed") ? "blocked" : e.error === "network" ? "netfail" : "nocatch"; drawVoice(true); };
+    rec.onerror = e => { if (e.error === "aborted" || S.vs !== "listening") return; got = true;
+      if (["network", "service-not-allowed", "language-not-supported"].includes(e.error) && canRecord()) { useFB = true; fbStart(); drawVoice(true); return; }   // browser speech failed: offer the on-device model
+      S.vs = (e.error === "not-allowed" || e.error === "service-not-allowed") ? "blocked" : e.error === "network" ? "netfail" : "nocatch"; drawVoice(true); };
     rec.onend = () => { if (!got && S.vs === "listening") { S.vs = "nocatch"; drawVoice(true); } };
     rec.start(); S.vs = "listening";
   } catch (e) { S.vs = "blocked"; }
@@ -462,7 +468,7 @@ function voiceHTML() {
   if (S.vs === "dlask") return `<div class="vmsg" role="alert"><p>${x.dlAsk}</p><div class="row"><button class="btn" data-act="voice-dl">${x.dlNow}</button><button class="btn quiet" data-act="type">${x.typeit}</button></div></div>`;
   if (S.vs === "loading" || S.vs === "working") return `<div class="listening" role="status"><span class="dot">${ic("mic")}</span><span id="dlp">${S.vs === "loading" ? x.loading(S.dlp || 0) : x.working}</span></div><button class="btn quiet" data-act="type">${x.typeit}</button>`;
   if (S.vs === "blocked" || S.vs === "unsupported" || S.vs === "netfail" || S.vs === "fbfail") return `<div class="vmsg" role="alert"><p>${x[S.vs]}</p><button class="btn quiet" data-act="type">${x.typeit}</button></div>`;
-  return `<button class="mic" data-act="voice"><span class="dot">${ic("mic")}</span><span>${x.voiceBtn}<br><span class="muted" style="font-weight:400;font-size:15px">${x.voiceHint}</span></span></button><p class="muted" style="font-size:14px;margin-top:6px">${SR ? x.engSR : x.engFB}</p>`;
+  return `<button class="mic" data-act="voice"><span class="dot">${ic("mic")}</span><span>${x.voiceBtn}<br><span class="muted" style="font-weight:400;font-size:15px">${x.voiceHint}</span></span></button><p class="muted" style="font-size:14px;margin-top:6px">${SR && !useFB ? x.engSR : x.engFB}</p>`;
 }
 function drawVoice(focus) {
   const v = document.getElementById("voice"); if (!v) return;
