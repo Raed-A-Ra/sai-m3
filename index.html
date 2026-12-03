@@ -118,6 +118,9 @@ dl.loc dd{margin:0;font-size:24px;font-weight:600;line-height:1.2}
 .nores{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:14px;background:var(--amber-soft);border:2px solid var(--amber)}
 .nores .done.none{color:var(--ink)}
 .homebtn{display:inline-flex;align-items:center;gap:4px;min-height:48px;color:#fff;font-weight:500;text-decoration:none;margin-inline-start:auto}
+.bar .back,.bar .homebtn{white-space:nowrap;font-size:15px}.bar .langbtn{white-space:nowrap}
+@media (max-width:400px){.bar{gap:4px;padding:6px 8px}.bar .langbtn{padding:0 9px}}
+@media (max-width:380px){.bar .langbtn .ic,.bar .homebtn .ic{display:none}.bar .back,.bar .homebtn{font-size:14px}}
 .swhat{margin-top:-6px;font-size:14px}
 .live{min-height:24px;font-weight:500;color:var(--green)}
 
