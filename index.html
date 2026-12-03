@@ -113,6 +113,12 @@ dl.loc dt{font-size:14px;color:var(--muted)}
 dl.loc dd{margin:0;font-size:24px;font-weight:600;line-height:1.2}
 .hintline{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:15px}
 .hintline.sure{background:var(--green-soft)} .hintline.unsure{background:var(--amber-soft)}
+.searching{display:flex;align-items:center;gap:10px;padding:18px 14px;border-radius:14px;background:var(--blue-soft);color:var(--blue);font-weight:600;font-size:18px}
+.done{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--green)}
+.nores{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:14px;background:var(--amber-soft);border:2px solid var(--amber)}
+.nores .done.none{color:var(--ink)}
+.homebtn{display:inline-flex;align-items:center;gap:4px;min-height:48px;color:#fff;font-weight:500;text-decoration:none;margin-inline-start:auto}
+.swhat{margin-top:-6px;font-size:14px}
 .live{min-height:24px;font-weight:500;color:var(--green)}
 
 footer{padding:14px 16px 20px;font-size:13px;color:var(--muted)}
@@ -222,7 +228,13 @@ const T = {
     results: "Results", nMatch: (n, q) => n === 1 ? `1 book matches “${q}”` : `${n} books match “${q}”`,
     change: "Change search", backResults: "Results", backCopies: "All copies", back: "Back",
     copies: n => `Copies (${n})`, copy: c => `Copy ${c}`,
-    adaptive: "Sort and explain by how sure we are",
+    adaptive: "Put the surest copy first, with reasons",
+    adaptiveOn: "On: the copy we are surest is on the shelf comes first, and each shelf copy says why.",
+    adaptiveOff: "Off: copies in catalogue order, with the catalogue status only.",
+    adaptiveNone: "No copy is on the shelf now, so there is nothing to sort for this book.",
+    home: "New search", searching: q => `Searching for “${q}”…`,
+    searched: n => n === 1 ? "Search done: 1 book found." : `Search done: ${n} books found.`, searchedNone: "Search done: no book found.",
+    editSearch: "Change the search",
     stSure: "on the shelf now", stUnsure: "probably on the shelf, not sure", stListed: "listed as on the shelf",
     stTrolley: w => `returned ${w}, not on the shelf yet`, stOut: "borrowed", stReported: w => `reported not on the shelf ${w}`,
     best: "Best bet", place: (f, s) => `Floor ${f}, shelf ${s}`,
@@ -269,7 +281,13 @@ const T = {
     results: "النتائج", nMatch: (n, q) => n === 1 ? `كتاب واحد يطابق «${q}»` : n === 2 ? `كتابان يطابقان «${q}»` : `${AR(n)} كتب تطابق «${q}»`,
     change: "غيّر البحث", backResults: "النتائج", backCopies: "كل النسخ", back: "رجوع",
     copies: n => `النسخ (${AR(n)})`, copy: c => `النسخة ${LET[c]}`,
-    adaptive: "رتّب واشرح حسب مدى التأكد",
+    adaptive: "ضع النسخة الأضمن أولًا مع السبب",
+    adaptiveOn: "مُشغّل: النسخة الأضمن وجودًا على الرف تأتي أولًا، ولكل نسخة على الرف سبب.",
+    adaptiveOff: "مُطفأ: النسخ بترتيب الفهرس، مع حالة الفهرس فقط.",
+    adaptiveNone: "لا توجد نسخة على الرف الآن، لذلك لا يوجد ما يُرتَّب لهذا الكتاب.",
+    home: "بحث جديد", searching: q => `جارٍ البحث عن «${q}»…`,
+    searched: n => n === 1 ? "انتهى البحث: وُجد كتاب واحد." : n === 2 ? "انتهى البحث: وُجد كتابان." : `انتهى البحث: وُجدت ${AR(n)} كتب.`, searchedNone: "انتهى البحث: لم يوجد أي كتاب.",
+    editSearch: "غيّر البحث",
     stSure: "على الرف الآن", stUnsure: "على الرف غالبًا، غير مؤكد", stListed: "مسجّلة على الرف",
     stTrolley: w => `أُعيدت ${w}، ولم توضع على الرف بعد`, stOut: "مُعارة", stReported: w => `بُلِّغ ${w} أنها ليست على الرف`,
     best: "الأضمن", place: (f, s) => `الطابق ${AR(f)}، الرف ${s}`,
@@ -319,6 +337,7 @@ const ICON = {
   back: '<path d="m14 6-6 6 6 6"/>', fwd: '<path d="m10 6 6 6-6 6"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
+  home: '<path d="M4 11 12 4l8 7M6 10v10h12V10"/>',
   pin: '<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'
 };
 const ic = (n, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON[n]}</svg>`;
@@ -350,7 +369,10 @@ function search(q) {
 function go(q, viaVoice) {
   S.q = q.trim().replace(/[.?!؟،]+$/, ""); S.voice = !!viaVoice; S.notice = null;   // speech often adds a full stop
   const r = search(S.q); S.hits = r.hits; S.near = r.near;
-  nav(r.hits.length ? "results" : "nomatch");
+  // F1 (M3 study): show that a search is running, so a new result never looks like "nothing happened"
+  const v = document.getElementById("view");
+  v.innerHTML = `<p class="searching" role="status">${ic("search")}<span>${esc(t().searching(S.q))}</span></p>`;
+  setTimeout(() => nav(r.hits.length ? "results" : "nomatch"), 600);
 }
 
 /* ---------- 7. Layer 2 (adaptive): how sure is "on the shelf"? ---------- */
@@ -426,7 +448,7 @@ const VIEWS = {
   },
   results() {
     const x = t();
-    return `<h1 tabindex="-1">${x.results}</h1>${heardBar()}<p class="muted">${esc(x.nMatch(S.hits.length, S.q))}</p>
+    return `<h1 tabindex="-1">${x.results}</h1>${heardBar()}<p class="done">${ic("sure")}<span>${x.searched(S.hits.length)}</span></p><p class="muted">${esc(x.nMatch(S.hits.length, S.q))}</p>
       <ul class="plain">${S.hits.map(b => { const s = summary(b); return `<li><a class="card" href="#book" data-act="open" data-id="${b.id}"><span class="txt"><span class="title">${esc(bTitle(b))}</span><br><span class="muted">${esc(bAuthor(b))}</span><span class="st ${s.cls}">${ic(s.cls)}<span>${s.text}</span></span></span>${ic("fwd", "flip")}</a></li>`; }).join("")}</ul>`;
   },
   book() {
@@ -459,7 +481,8 @@ const VIEWS = {
     return `<h1 tabindex="-1">${esc(bTitle(b))}</h1><p class="muted">${esc(bAuthor(b))}</p>${notice}
       <p class="st sum ${s.cls}">${ic(s.cls)}<span>${s.text}</span></p>
       <h2>${x.copies(b.copies.length)}</h2>
-      <button class="switch" id="adaptive" role="switch" aria-checked="${S.adaptive}" data-act="adaptive"><span>${x.adaptive}</span><span class="track"></span></button>
+      <button class="switch" id="adaptive" role="switch" aria-checked="${S.adaptive}" aria-describedby="adaptive-what" data-act="adaptive"><span>${x.adaptive}</span><span class="track"></span></button>
+      <p class="muted swhat" id="adaptive-what">${b.copies.some(c => ["sure", "unsure"].includes(level(b, c))) ? (S.adaptive ? x.adaptiveOn : x.adaptiveOff) : x.adaptiveNone}</p>
       <ul class="plain">${rows}</ul>
       <p class="note">${x.note(when(lastChange(b)))}</p>`;
   },
@@ -477,12 +500,11 @@ const VIEWS = {
   },
   nomatch() {
     const x = t(), b = S.near, s = b ? summary(b) : null;
-    return `<h1 tabindex="-1">${esc(x.noMatch(S.q))}</h1>${heardBar()}
+    return `<div class="nores"><p class="done none">${ic("unsure")}<span>${x.searchedNone}</span></p><h1 tabindex="-1">${esc(x.noMatch(S.q))}</h1></div>${heardBar()}
       ${b ? `<p>${x.dym}</p><a class="card" href="#book" data-act="open" data-id="${b.id}"><span class="txt"><span class="title">${esc(bTitle(b))}</span><br><span class="muted">${esc(bAuthor(b))}</span><span class="st ${s.cls}">${ic(s.cls)}<span>${s.text}</span></span></span>${ic("fwd", "flip")}</a>`
           : `<p><strong>${x.notHeld}</strong></p><p class="muted">${x.notHeldTip}</p>`}
-      <form data-form="again" novalidate><div class="field"><label for="q">${x.againLabel}</label>
-        <input id="q" type="search" autocomplete="off" enterkeyhint="search" value="${esc(S.q)}" aria-describedby="qerr"><p class="err" id="qerr" role="alert"></p></div>
-        <button class="btn" type="submit">${ic("search")}${x.searchAgain}</button></form>`;
+      <a class="btn" href="#search" data-act="edit">${ic("search")}${x.editSearch}</a>
+      <a class="btn quiet" href="#search" data-act="home">${ic("home")}${x.home}</a>`;
   }
 };
 
@@ -500,6 +522,7 @@ function render(moveFocus) {
   document.documentElement.lang = S.lang; document.documentElement.dir = S.lang === "ar" ? "rtl" : "ltr";
   const backTo = { results: ["search", x.change], book: [S.hits && S.hits.length ? "results" : "search", S.hits && S.hits.length ? x.backResults : x.back], where: ["book", x.backCopies], nomatch: ["search", x.back] }[r];
   document.getElementById("bar").innerHTML = (backTo ? `<a class="back" href="#${backTo[0]}">${ic("back", "flip")}${backTo[1]}</a>` : `<span class="name">${x.app}</span>`)
+    + (r !== "search" ? `<a class="homebtn" href="#search" data-act="home">${ic("home")}${x.home}</a>` : "")
     + `<button class="langbtn" data-act="lang" lang="${x.otherLang}">${ic("globe")}${x.other}</button>`;
   document.getElementById("view").innerHTML = VIEWS[r]();
   document.getElementById("foot").textContent = x.foot;
@@ -535,7 +558,8 @@ document.addEventListener("click", e => {
     const c = S.copy, text = `${b.title}, copy ${c.c}: floor ${b.floor}, shelf ${b.shelf}, call number ${b.call.join(" ")}`, out = document.getElementById("copied");
     (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { out.textContent = t().copied; }, () => { out.textContent = t().copyFail + " " + text; });
   }
-  else if (act === "home") { S.q = ""; S.voice = false; S.vs = "idle"; }
+  else if (act === "home") { S.q = ""; S.voice = false; S.vs = "idle"; S.focus = "q"; }
+  else if (act === "edit") { S.vs = "idle"; S.focus = "q"; }
 });
 render(false);
 </script>

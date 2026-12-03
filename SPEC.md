@@ -72,3 +72,12 @@ so "today" and "in 3 days" are always true for the participant.
 
 ## Not in this prototype
 Login, reserving a copy, fines, a real catalogue connection, staff screens.
+
+## Changes after the usability study (M3 Part 5, 3 December 2026)
+- F1 · After a search, show "Searching for …" for a moment, then say "Search done: … found".
+  The no-match screen shows its result in a framed box, and offers "Change the search"
+  (back to Search with the words kept) and "New search" instead of a second search box.
+- F2 · Every screen except Search has "New search" in the top bar.
+- F3 · The switch is now "Put the surest copy first, with reasons", with one line under it
+  that says what On and Off do, or that there is nothing to sort when no copy is on the shelf.
+The version used in the five sessions is commit 9de5db3.
