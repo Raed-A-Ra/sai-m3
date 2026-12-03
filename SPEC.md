@@ -80,4 +80,4 @@ Login, reserving a copy, fines, a real catalogue connection, staff screens.
 - F2 · Every screen except Search has "New search" in the top bar.
 - F3 · The switch is now "Put the surest copy first, with reasons", with one line under it
   that says what On and Off do, or that there is nothing to sort when no copy is on the shelf.
-The version used in the five sessions is commit 9de5db3.
+The version used in the five sessions is the branch v1-tested (commit 9de5db3).
