@@ -57,6 +57,7 @@ input[aria-invalid=true]{border-color:var(--red)}
 .err{color:var(--red);font-weight:500;min-height:0}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;padding:12px 16px;border-radius:12px;border:2px solid var(--green);background:var(--green);color:#fff;font-weight:600;font-size:17px;text-decoration:none;cursor:pointer;text-align:center}
 .btn.quiet{background:var(--surface);color:var(--green)}
+.confirm{margin-top:.5rem;padding:.6rem;border:2px solid #555;border-radius:8px}.confirm .btn{margin-inline-end:.5rem}
 .linkbtn{display:inline-flex;align-items:center;gap:6px;min-height:48px;padding:0 2px;background:none;border:0;color:var(--green);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row>.btn{flex:1 1 150px;width:auto}
@@ -190,7 +191,7 @@ const BOOKS = [
 
 /* ---------- 3. App state (kept in memory only) ---------- */
 const S = { lang: "en", q: "", voice: false, hits: null, near: null, book: null, copy: null,
-            adaptive: true, reported: {}, notice: null, vs: "idle", vq: "", focus: null };
+            adaptive: true, reported: {}, notice: null, vs: "idle", vq: "", focus: null, confirm: null };
 try { const l = sessionStorage.getItem("lang"); if (l === "ar" || l === "en") S.lang = l; } catch (e) {}
 
 /* ---------- 4. Words, numbers and dates in both languages ---------- */
@@ -250,6 +251,7 @@ const T = {
     due: (d, n) => `Due back ${d} (in ${n} days)`,
     reportedNote: "We told the desk. Staff will look for it.",
     where: c => `Where to find copy ${c}`, report: "Not on the shelf?", undo: "Undo",
+    ask: c => `Tell the desk that copy ${c} is not on its shelf?`, askYes: "Yes, tell the desk", askNo: "No, keep it",
     floor: "Floor", shelf: "Shelf", callno: "Call number", spineHint: "Look for this label on the book’s spine.",
     whereSure: w => `Scanned onto this shelf ${w}.`, whereUnsure: n => `Not sure it is there: last scanned ${n} days ago.`,
     copyLoc: "Copy the location", copied: "Copied.", copyFail: "Could not copy. Write this down:",
@@ -303,6 +305,7 @@ const T = {
     due: (d, n) => `تعود ${d} (بعد ${arDays(n)})`,
     reportedNote: "أبلغنا المكتب. سيبحث عنها الموظفون.",
     where: c => `أين أجد النسخة ${LET[c]}`, report: "ليست على الرف؟", undo: "تراجع",
+    ask: c => `هل تريد إبلاغ المكتب أن النسخة ${LET[c]} ليست على رفها؟`, askYes: "نعم، أبلغ المكتب", askNo: "لا، أبقِها",
     floor: "الطابق", shelf: "الرف", callno: "رقم الاستدعاء", spineHint: "ابحث عن هذا الملصق على كعب الكتاب.",
     whereSure: w => `مُسحت على هذا الرف ${w}.`, whereUnsure: n => `غير مؤكد أنها هناك: آخر مسح قبل ${arDays(n)}.`,
     copyLoc: "انسخ الموقع", copied: "تم النسخ.", copyFail: "تعذّر النسخ. اكتب هذا:",
@@ -471,7 +474,7 @@ const VIEWS = {
         } else {
           h += `<p class="st sure">${ic("sure")}<span>${name}: ${x.stListed}</span></p><p>${x.place(b.floor, shelf)}</p><p class="muted">${x.lastScan(when(c.scan))}</p>`;
         }
-        h += `<div class="acts"><a class="btn" href="#where" data-act="where" data-c="${c.c}">${ic("pin")}${x.where(c.c)}</a><button class="linkbtn" data-act="report" data-c="${c.c}">${x.report}</button></div></li>`;
+        h += `<div class="acts"><a class="btn" href="#where" data-act="where" data-c="${c.c}">${ic("pin")}${x.where(c.c)}</a>${S.confirm === c.c ? `<div class="confirm" role="group" aria-labelledby="ask-${c.c}"><p id="ask-${c.c}">${x.ask(c.c)}</p><button class="btn" id="askyes" data-act="report" data-c="${c.c}">${x.askYes}</button><button class="linkbtn" data-act="cancel">${x.askNo}</button></div>` : `<button class="linkbtn" id="rep-${c.c}" data-act="ask" data-c="${c.c}">${x.report}</button>`}</div></li>`;
       } else if (lv === "trolley") {
         h = `<li class="copy"><p class="st trolley">${ic("trolley")}<span>${name}: ${x.stTrolley(when(c.at))}</span></p><p>${x.trolley}</p></li>`;
       } else if (lv === "out") {
@@ -487,6 +490,7 @@ const VIEWS = {
       <button class="switch" id="adaptive" role="switch" aria-checked="${S.adaptive}" aria-describedby="adaptive-what" data-act="adaptive"><span>${x.adaptive}</span><span class="track"></span></button>
       <p class="muted swhat" id="adaptive-what">${b.copies.some(c => ["sure", "unsure"].includes(level(b, c))) ? (S.adaptive ? x.adaptiveOn : x.adaptiveOff) : x.adaptiveNone}</p>
       <ul class="plain">${rows}</ul>
+      ${shelfish.length && list.length > 1 ? `<a class="btn" href="#where" data-act="where" data-c="${shelfish[0].c}">${ic("pin")}${x.where(shelfish[0].c)}</a>` : ""}
       <p class="note">${x.note(when(lastChange(b)))}</p>`;
   },
   where() {
@@ -552,10 +556,12 @@ document.addEventListener("click", e => {
   else if (act === "voice-stop") { S.vs = "idle"; try { rec.abort(); } catch (x) {} drawVoice(true); }
   else if (act === "voice-yes") { S.vs = "idle"; go(S.vq, true); }
   else if (act === "type") { S.vs = "idle"; S.focus = "q"; nav("search"); }
-  else if (act === "open") { S.book = BOOKS.find(k => k.id === el.dataset.id); S.notice = null; }
+  else if (act === "open") { S.confirm = null; S.book = BOOKS.find(k => k.id === el.dataset.id); S.notice = null; }
   else if (act === "where") { S.copy = copyOf(el.dataset.c); }
   else if (act === "adaptive") { S.adaptive = !S.adaptive; S.focus = "adaptive"; render(false); }
-  else if (act === "report") { S.reported[key(b, copyOf(el.dataset.c))] = new Date(); S.notice = { c: el.dataset.c }; S.focus = "undo"; document.getElementById("live").textContent = t().told(el.dataset.c); nav("book"); }
+  else if (act === "ask") { S.confirm = el.dataset.c; S.focus = "askyes"; render(false); }
+  else if (act === "cancel") { const c = S.confirm; S.confirm = null; S.focus = "rep-" + c; render(false); }
+  else if (act === "report") { S.confirm = null; S.reported[key(b, copyOf(el.dataset.c))] = new Date(); S.notice = { c: el.dataset.c }; S.focus = "undo"; document.getElementById("live").textContent = t().told(el.dataset.c); nav("book"); }
   else if (act === "undo") { delete S.reported[key(b, copyOf(el.dataset.c))]; S.notice = { undone: true }; document.getElementById("live").textContent = t().undone; render(true); }
   else if (act === "copyloc") {
     const c = S.copy, text = `${b.title}, copy ${c.c}: floor ${b.floor}, shelf ${b.shelf}, call number ${b.call.join(" ")}`, out = document.getElementById("copied");
