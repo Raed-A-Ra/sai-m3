@@ -436,7 +436,7 @@ function voiceHTML() {
 }
 function drawVoice(focus) {
   const v = document.getElementById("voice"); if (!v) return;
-  v.innerHTML = voiceHTML();
+  v.innerHTML = voiceHTML(); labelForTalkBack(v);
   if (focus) { const b = v.querySelector("button"); if (b) b.focus(); }
 }
 const heardBar = () => S.voice ? `<p class="heard">${ic("mic")}<span>${esc(t().heard(S.q))} ${t().heardFix}</span><button class="linkbtn" data-act="voice-retry">${t().again}</button><button class="linkbtn" data-act="type">${t().typeit}</button></p>` : "";
@@ -524,6 +524,18 @@ function route() {
   return r;
 }
 function nav(r) { if (location.hash === "#" + r) render(true); else location.hash = r; }
+/* TalkBack (Part 0): on some Android phones TalkBack speaks only "heading" or "link" for Arabic
+   headings and links, but reads them when they carry an aria-label. So, in Arabic, give each
+   heading, link and button an aria-label with the same words it shows. Nothing visible changes. */
+function labelForTalkBack(root) {
+  if (S.lang !== "ar" || !root) return;
+  root.querySelectorAll("h1, h2, a, button").forEach(el => {
+    if (el.dataset.tb === "own") return;
+    if (el.hasAttribute("aria-label") && el.dataset.tb !== "auto") { el.dataset.tb = "own"; return; }
+    const words = (el.innerText || el.textContent).split("\n").map(w => w.trim()).filter(Boolean).join("، ");
+    if (words) { el.setAttribute("aria-label", words); el.dataset.tb = "auto"; }
+  });
+}
 function render(moveFocus) {
   const r = route(), x = t();
   document.documentElement.lang = S.lang; document.documentElement.dir = S.lang === "ar" ? "rtl" : "ltr";
@@ -533,6 +545,7 @@ function render(moveFocus) {
     + `<button class="langbtn" data-act="lang" lang="${x.otherLang}">${ic("globe")}${x.other}</button>`;
   document.getElementById("view").innerHTML = VIEWS[r]();
   document.getElementById("foot").textContent = x.foot;
+  labelForTalkBack(document.getElementById("bar")); labelForTalkBack(document.getElementById("view"));
   const f = S.focus; S.focus = null;
   if (f && document.getElementById(f)) document.getElementById(f).focus();
   else if (moveFocus) { window.scrollTo(0, 0); const h = document.querySelector("#view h1"); if (h) h.focus({ preventScroll: true }); }
